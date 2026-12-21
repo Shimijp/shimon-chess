@@ -1,33 +1,132 @@
-use chess::{Board, ChessMove, MoveGen};
-use crate::eval::Score;
+use std::cmp::max;
+use chess::{Board, ChessMove, MoveGen, EMPTY};
+use crate::eval::{calc_sum_phase, eval_mv, Score};
 
 pub struct Frame{
-    board: Board,
-    moves : MoveGen,
-    score: Score,
-    depth : usize,
-    best_score : i32,
-    best_move : Option<ChessMove>,
-    prev_move : Option<ChessMove>
+    pub board: Board,
+    pub moves : MoveGen,
+    pub score: Score,
+    pub depth : usize,
+    pub best_score : i32,
+    pub best_move : Option<ChessMove>,
+    pub prev_move : Option<ChessMove>,
+    pub alpha : i32,
+    pub beta : i32,
 
 }
 
 impl Frame {
-    pub fn new(board: Board)-> Self{
+    pub fn new(board: Board,
+               score: Score,
+               best_move: Option<ChessMove>,
+               prev_move : Option<ChessMove>,
+               depth: usize,
+               best_score: i32,
+               alpha : i32,
+               beta : i32,
+    )-> Self{
         let moves = MoveGen::new_legal(&board);
-        let score = Score{mg: 0, eg : 0};
+
         Frame{
             board,
             moves,
             score,
-            depth : 0,
-            best_score : 0,
-            best_move: None,
-            prev_move : None,
+            depth ,
+            best_score ,
+            best_move,
+            prev_move ,
+            alpha,
+            beta,
+
 
 
         }
 
     }
 
+
+
+}
+
+fn q_search(chess_move: Option<ChessMove>, board : Board)-> bool
+{
+    if let Some(prev) = chess_move{
+        return *board.checkers() != EMPTY || prev.get_promotion().is_some() || board.piece_on(prev.get_dest()).is_some()
+    }
+    false
+}
+
+pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
+{
+    if frame.moves.len() == 0{
+        frame.best_score = match frame.board.status() {
+            chess::BoardStatus::Checkmate => -100_000,
+            _ => 0
+        };
+        return None
+
+    }
+
+    if frame.depth == max_depth
+    {
+
+
+            let phase = calc_sum_phase(frame.board);
+            let evaluation = frame.score.interpolate(phase);
+
+            frame.best_score = match frame.board.side_to_move() {
+                chess::Color::White => evaluation,
+                chess::Color::Black => -evaluation
+            };
+
+            return None;
+
+
+    }
+    frame.best_score = -1_000_000;
+    frame.best_move = None;
+    let targets = frame.board.color_combined(!frame.board.side_to_move());
+
+    for mask in [*targets, !EMPTY]
+    {
+        frame.moves.set_iterator_mask(mask);
+
+        for mv in &mut frame.moves
+        {
+            let score = eval_mv(mv, &frame.board);
+            let new_board = frame.board.make_move_new(mv);
+
+            let new_score = match frame.board.side_to_move() {
+                chess::Color::White => frame.score + score,
+                chess::Color::Black => frame.score - score
+            };
+
+            let mut new_frame = Frame::new(
+                new_board,
+                new_score,
+                frame.best_move,
+                Some(mv),
+                frame.depth + 1,
+                -1_000_000,
+                -frame.beta,
+                -frame.alpha
+            );
+
+            negamax(&mut new_frame, max_depth);
+
+            if -new_frame.best_score > frame.best_score
+            {
+                frame.best_score = -new_frame.best_score;
+                frame.best_move = Some(mv);
+            }
+
+            frame.alpha = max(frame.alpha, frame.best_score);
+
+            if frame.alpha >= frame.beta
+            {
+                return frame.best_move
+            }
+        }
+    }
+    frame.best_move
 }
