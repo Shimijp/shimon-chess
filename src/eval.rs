@@ -1,0 +1,171 @@
+use chess::{BitBoard, Board, ChessMove, Color, File, Piece, Square};
+use crate::tabels::*;
+use std::ops::{Add, Sub};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Score
+{
+    pub mg: i32,
+    pub eg: i32,
+}
+
+impl Add for Score
+{
+    type Output = Self;
+
+    #[inline]
+    fn add(self, other: Self) -> Self
+    {
+        Self {
+            mg: self.mg + other.mg,
+            eg: self.eg + other.eg,
+        }
+    }
+}
+
+impl Sub for Score
+{
+    type Output = Self;
+
+    #[inline]
+    fn sub(self, other: Self) -> Self
+    {
+        Self {
+            mg: self.mg - other.mg,
+            eg: self.eg - other.eg,
+        }
+    }
+}
+
+impl Score
+{
+    #[inline]
+    pub fn interpolate(&self, phase: usize) -> i32
+    {
+        let phase = phase.min(24) as i32;
+
+        (self.mg * phase + self.eg * (24 - phase)) / 24
+    }
+}
+
+#[inline]
+pub fn pst_to_index(sq: Square, color: Color) -> usize
+{
+    match color {
+        Color::White => sq.to_index() ^ 56,
+        Color::Black => sq.to_index()
+    }
+}
+
+#[inline]
+pub fn get_current_eval(pce: Piece, square: Square, color: Color) -> Score
+{
+    let idx = pst_to_index(square, color);
+    let p = pce.to_index();
+
+    Score {
+        mg: MG_TABLES[p][idx],
+        eg: EG_TABLES[p][idx],
+    }
+}
+
+#[inline]
+pub fn get_piece_value(pce: Piece, square: Square, color: Color) -> Score
+{
+    let p = pce.to_index();
+
+    let base = Score {
+        mg: MG_VALUE[p],
+        eg: EG_VALUE[p],
+    };
+
+    base + get_current_eval(pce, square, color)
+}
+
+pub fn eval_piece_taken(square: Square, board: &Board, color: Color) -> Score
+{
+    if let Some(pce) = board.piece_on(square)
+    {
+        return get_piece_value(pce, square, color);
+    }
+
+    Score::default()
+}
+
+#[inline]
+pub fn eval_promotion(mv: ChessMove, color: Color, dest: Square) -> Score
+{
+    if let Some(prom) = mv.get_promotion()
+    {
+        let old_value = get_piece_value(Piece::Pawn, dest, color);
+        let new_value = get_piece_value(prom, dest, color);
+
+        return new_value - old_value;
+    }
+
+    Score::default()
+}
+
+pub fn eval_castling(pce: Piece, src: Square, dest: Square, color: Color) -> Score
+{
+    if pce != Piece::King {
+        return Score::default();
+    }
+
+    let rank = src.get_rank();
+
+    let (rook_src, rook_dest) = match (src.get_file(), dest.get_file()) {
+        (File::E, File::G) => (File::H, File::F),
+        (File::E, File::C) => (File::A, File::D),
+        _ => return Score::default()
+    };
+
+    let current = get_current_eval(Piece::Rook, Square::make_square(rank, rook_src), color);
+    let next = get_current_eval(Piece::Rook, Square::make_square(rank, rook_dest), color);
+
+    next - current
+}
+
+#[inline]
+fn count_bitboard(bitboard: &BitBoard) -> usize
+{
+    bitboard.popcnt() as usize
+}
+
+pub fn calc_sum_phase(board: Board) -> usize
+{
+    let knights = board.pieces(Piece::Knight);
+    let bishops = board.pieces(Piece::Bishop);
+    let rooks = board.pieces(Piece::Rook);
+    let queens = board.pieces(Piece::Queen);
+
+    let kcnt = count_bitboard(knights);
+    let bcnt = count_bitboard(bishops);
+    let rcnt = count_bitboard(rooks);
+    let qcnt = count_bitboard(queens);
+
+    kcnt + bcnt + rcnt * 2 + qcnt * 4
+}
+
+// todo: add En Passant
+pub fn eval_mv(mv: ChessMove, board: &Board) -> Score
+{
+    let src = mv.get_source();
+    let dest = mv.get_dest();
+
+    let pce = board.piece_on(src)
+        .expect("no piece on that square");
+
+    let color = board.color_on(src)
+        .expect("no color on that square");
+
+    let opp_color = !color;
+
+    let current = get_current_eval(pce, src, color);
+    let next = get_current_eval(pce, dest, color);
+    let captured = eval_piece_taken(dest, board, opp_color);
+    let promotion = eval_promotion(mv, color, dest);
+    let castles = eval_castling(pce, src, dest, color);
+
+    next - current + captured + promotion + castles
+}
