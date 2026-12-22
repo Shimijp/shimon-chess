@@ -126,6 +126,17 @@ pub fn eval_castling(pce: Piece, src: Square, dest: Square, color: Color) -> Sco
     next - current
 }
 
+pub fn eval_en_passant(pce: Piece, src: Square, dest: Square, board: &Board, color: Color) -> Score
+{
+    if pce != Piece::Pawn || src.get_file() == dest.get_file() || board.piece_on(dest).is_some() {
+        return Score::default();
+    }
+
+    let captured = Square::make_square(src.get_rank(), dest.get_file());
+
+    get_piece_value(Piece::Pawn, captured, color)
+}
+
 #[inline]
 fn count_bitboard(bitboard: &BitBoard) -> usize
 {
@@ -147,7 +158,6 @@ pub fn calc_sum_phase(board: Board) -> usize
     kcnt + bcnt + rcnt * 2 + qcnt * 4
 }
 
-// todo: add En Passant
 pub fn eval_mv(mv: ChessMove, board: &Board) -> Score
 {
     let src = mv.get_source();
@@ -166,6 +176,7 @@ pub fn eval_mv(mv: ChessMove, board: &Board) -> Score
     let captured = eval_piece_taken(dest, board, opp_color);
     let promotion = eval_promotion(mv, color, dest);
     let castles = eval_castling(pce, src, dest, color);
+    let en_passant = eval_en_passant(pce, src, dest, board, opp_color);
 
-    next - current + captured + promotion + castles
+    next - current + captured + promotion + castles + en_passant
 }

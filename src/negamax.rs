@@ -1,10 +1,29 @@
 use std::cmp::max;
+use std::collections::HashMap;
 use chess::{Board, ChessMove, MoveGen, EMPTY};
 use crate::eval::{calc_sum_phase, eval_mv, Score};
 
+pub struct CacheEntry{
+    pub best_move : Option<ChessMove>,
+    pub depth :usize,
+    pub score : i32,
 
 
-pub const MS_MAX_DEPTH : usize =4 ;
+}
+impl CacheEntry{
+    pub fn new(best_move: Option<ChessMove>, depth : usize , score: i32)->Self
+    {
+        CacheEntry{
+            best_move,
+            depth,
+            score
+
+        }
+
+    }
+}
+
+pub const QS_MAX_DEPTH : usize = 4 ;
 pub struct Frame{
     pub board: Board,
     pub moves : MoveGen,
@@ -54,17 +73,16 @@ impl Frame {
 
 fn q_search(frame: &mut Frame, rdepth :usize)
 {
-    if rdepth == 0{
-        return
-    }
+
     if frame.moves.len() == 0{
         frame.best_score = match frame.board.status() {
-            chess::BoardStatus::Checkmate => -100_000,
+            chess::BoardStatus::Checkmate => -100_000 + frame.depth as i32,
             _ => 0
         };
         return
 
     }
+
     let targets = frame.board.color_combined(!frame.board.side_to_move());
     frame.moves.set_iterator_mask(*targets);
     let phase = calc_sum_phase(frame.board);
@@ -74,13 +92,19 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         chess::Color::White => evaluation,
         chess::Color::Black => -evaluation
     };
+
     frame.alpha = max(frame.alpha, frame.best_score);
 
     if frame.alpha >= frame.beta
     {
         return
     }
+    if rdepth == 0{
+        return
+    }
+
     for mv in &mut frame.moves{
+
         let score = eval_mv(mv, &frame.board);
         let new_board = frame.board.make_move_new(mv);
 
@@ -116,11 +140,13 @@ fn q_search(frame: &mut Frame, rdepth :usize)
 
 }
 
-pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
+
+
+pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, CacheEntry>) -> Option<ChessMove>
 {
     if frame.moves.len() == 0{
         frame.best_score = match frame.board.status() {
-            chess::BoardStatus::Checkmate => -100_000,
+            chess::BoardStatus::Checkmate => -100_000 + frame.depth as i32,
             _ => 0
         };
         return None
@@ -131,15 +157,17 @@ pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
     {
 
 
+        q_search(frame, QS_MAX_DEPTH);
 
-            q_search(frame, MS_MAX_DEPTH);
-            return None;
+
+        return None;
 
 
     }
     frame.best_score = -1_000_000;
     frame.best_move = None;
     let targets = frame.board.color_combined(!frame.board.side_to_move());
+
 
     for mask in [*targets, !EMPTY]
     {
@@ -148,8 +176,33 @@ pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
 
         for mv in &mut frame.moves
         {
-            let score = eval_mv(mv, &frame.board);
+
+
             let new_board = frame.board.make_move_new(mv);
+            let hash = new_board.get_hash();
+            if let Some(entry) = cache.get(&hash){
+                let remaining_depth = max_depth - frame.depth;
+                if entry.depth >= remaining_depth{
+
+
+
+                    if -entry.score > frame.best_score
+                    {
+                        frame.best_score = -entry.score;
+                        frame.best_move = Some(mv);
+                    }
+
+                    frame.alpha = max(frame.alpha, frame.best_score);
+
+                    if frame.alpha >= frame.beta
+                    {
+                        return frame.best_move
+                    }
+
+                    continue;
+                }
+            }
+            let score = eval_mv(mv, &frame.board);
 
             let new_score = match frame.board.side_to_move() {
                 chess::Color::White => frame.score + score,
@@ -167,12 +220,13 @@ pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
                 -frame.alpha
             );
 
-            /*let new_depth = if q_search(Some(mv), frame.board) && max_depth <= new_frame.depth  {
-                max_depth + 1
-            } else {
-                max_depth
-            };*/
-            negamax(&mut new_frame, max_depth);
+
+            negamax(&mut new_frame, max_depth, cache);
+
+            if -frame.beta < new_frame.best_score && new_frame.best_score < -frame.alpha{
+                let cache_entry = CacheEntry::new(new_frame.best_move, max_depth-frame.depth, new_frame.best_score);
+                cache.insert(new_board.get_hash(), cache_entry);
+            }
 
             if -new_frame.best_score > frame.best_score
             {
@@ -186,7 +240,10 @@ pub fn negamax(frame: &mut Frame, max_depth: usize) -> Option<ChessMove>
             {
                 return frame.best_move
             }
+
+
         }
     }
+
     frame.best_move
 }

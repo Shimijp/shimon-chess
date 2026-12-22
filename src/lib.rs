@@ -6,16 +6,28 @@ pub mod negamax;
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::str::FromStr;
+    use std::time::{Duration, Instant};
     use chess::{Board, ChessMove, Color, Piece, Square};
     use crate::eval::*;
-    use crate::negamax::{negamax, Frame};
+    use crate::negamax::{negamax, CacheEntry, Frame};
 
-    fn search(fen: &str, depth: usize) -> (Option<ChessMove>, i32) {
-        let board = Board::from_str(fen).unwrap();
+    const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+
+    fn run(board: Board, depth: usize, cache: &mut HashMap<u64, CacheEntry>) -> (Option<ChessMove>, i32, Duration)
+    {
         let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
-        let mv = negamax(&mut frame, depth);
-        (mv, frame.best_score)
+        let start = Instant::now();
+        let mv = negamax(&mut frame, depth, cache);
+        (mv, frame.best_score, start.elapsed())
+    }
+
+    fn search(fen: &str, depth: usize) -> (Option<ChessMove>, i32)
+    {
+        let (mv, score, _) = run(Board::from_str(fen).unwrap(), depth, &mut HashMap::new());
+        (mv, score)
     }
 
     #[test]
@@ -72,22 +84,72 @@ mod tests {
     }
 
     #[test]
+    fn eval_en_passant_capture() {
+        let board = Board::from_str("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap();
+        let s = eval_mv(ChessMove::new(Square::E5, Square::D6, None), &board);
+        assert_eq!((s.mg, s.eg), (102, 156));
+    }
+
+    #[test]
     fn negamax_mate_in_one_white() {
         let (mv, score) = search("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::A1, Square::A8, None)));
-        assert_eq!(score, 100_000);
+        assert_eq!(score, 100_000 - 1);
     }
 
     #[test]
     fn negamax_mate_in_one_black() {
         let (mv, score) = search("r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::A8, Square::A1, None)));
-        assert_eq!(score, 100_000);
+        assert_eq!(score, 100_000 - 1);
     }
 
     #[test]
     fn negamax_takes_hanging_queen() {
         let (mv, _) = search("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::E4, Square::D5, None)));
+    }
+
+    #[test]
+    fn cache_fills_during_search() {
+        let mut cache = HashMap::new();
+        let (mv, _, time) = run(Board::default(), 4, &mut cache);
+        println!("depth 4: {:?}, {} cache entries", time, cache.len());
+        assert!(mv.is_some());
+        assert!(!cache.is_empty());
+    }
+
+    #[test]
+    fn cache_entries_are_sane() {
+        let depth = 4;
+        let mut cache = HashMap::new();
+        run(Board::default(), depth, &mut cache);
+        let bad: Vec<i32> = cache.values().map(|e| e.score).filter(|s| s.abs() > 100_000).collect();
+        println!("{} entries, {} with an out of range score", cache.len(), bad.len());
+        assert!(cache.values().all(|e| e.depth <= depth));
+        assert!(bad.is_empty(), "cached scores outside +-100_000: {:?}", &bad[..bad.len().min(10)]);
+    }
+
+    #[test]
+    fn warm_cache_gives_same_result() {
+        let board = Board::from_str(KIWIPETE).unwrap();
+        let mut cache = HashMap::new();
+        let (cold_mv, cold_score, cold_time) = run(board, 4, &mut cache);
+        let cold_entries = cache.len();
+        let (warm_mv, warm_score, warm_time) = run(board, 4, &mut cache);
+        println!("cold: {:?} {} entries | warm: {:?} {} entries", cold_time, cold_entries, warm_time, cache.len());
+        assert_eq!((cold_mv, cold_score), (warm_mv, warm_score));
+    }
+
+    #[test]
+    fn search_time_by_depth() {
+        for fen in [START, KIWIPETE] {
+            println!("{fen}");
+            for depth in 1..=4 {
+                let mut cache = HashMap::new();
+                let (mv, score, time) = run(Board::from_str(fen).unwrap(), depth, &mut cache);
+                println!("  depth {depth}: {:>10.2?}  score {score:>7}  move {}  entries {}", time, mv.unwrap(), cache.len());
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use schess::eval::{get_piece_value, Score};
 use schess::negamax::{negamax, Frame};
 fn game()
@@ -7,7 +8,7 @@ fn game()
 
 
     let mut board = Board::default();
-
+    let mut cache = HashMap::new();
     for line in io::stdin().lock().lines()
     {
         let line = line.unwrap();
@@ -83,7 +84,7 @@ fn game()
                 );
 
                 println!("info depth {depth} score cp {}", frame.best_score);
-                match negamax(&mut frame, depth) {
+                match negamax(&mut frame, depth, &mut cache) {
                     Some(mv) => println!("bestmove {mv}"),
                     None => println!("bestmove 0000")
                 }
