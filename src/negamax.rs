@@ -1,7 +1,7 @@
 use std::cmp::max;
 use std::collections::HashMap;
-use chess::{Board, ChessMove, MoveGen, EMPTY};
-use crate::eval::{calc_sum_phase, eval_mv, Score};
+use chess::{ Board, ChessMove, MoveGen, Piece,  EMPTY};
+use crate::eval::{calc_sum_phase, eval_mv, eval_pairs_bonus, Score};
 
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
@@ -92,6 +92,9 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         chess::Color::White => evaluation,
         chess::Color::Black => -evaluation
     };
+    let pair_bonus =  eval_pairs_bonus(&frame.board);
+    let peval = pair_bonus.interpolate(phase);
+    frame.best_score += peval;
 
     frame.alpha = max(frame.alpha, frame.best_score);
 
@@ -138,6 +141,11 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         }
     }
 
+
+
+
+
+
 }
 
 
@@ -169,7 +177,14 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
     let targets = frame.board.color_combined(!frame.board.side_to_move());
 
 
-    for mask in [*targets, !EMPTY]
+    for mask in [
+        *targets & *frame.board.pieces(Piece::Queen),
+        *targets & *frame.board.pieces(Piece::Rook),
+        *targets & *frame.board.pieces(Piece::Bishop),
+        *targets & *frame.board.pieces(Piece::Knight),
+        *targets & *frame.board.pieces(Piece::Pawn),
+        !EMPTY
+    ]
     {
 
         frame.moves.set_iterator_mask(mask);
@@ -247,3 +262,4 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
     frame.best_move
 }
+

@@ -1,6 +1,6 @@
-use chess::{BitBoard, Board, ChessMove, Color, File, Piece, Square};
+use chess::{BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
 use crate::tabels::*;
-use std::ops::{Add, Sub};
+use std::ops::{Add, AddAssign, Sub};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Score
@@ -179,4 +179,61 @@ pub fn eval_mv(mv: ChessMove, board: &Board) -> Score
     let en_passant = eval_en_passant(pce, src, dest, board, opp_color);
 
     next - current + captured + promotion + castles + en_passant
+}
+
+
+#[inline]
+fn eval_pair_bishops(color: Color, board: &Board) -> Score{
+    let bishop_mask = board.pieces(Piece::Bishop) & board.color_combined(color);
+    let mut score = Score::default();
+    if (bishop_mask & BitBoard(0xAA55AA55AA55AA55  )) != EMPTY && (bishop_mask & BitBoard(0x55AA55AA55AA55AA)) != EMPTY{
+        score = score + Score{
+            mg : 2,
+            eg : 52
+        };
+
+    }
+
+    score
+}
+#[inline]
+fn eval_pair_knights(color: Color, board: &Board)->Score{
+    let mut score = Score::default();
+    let knight_mask = board.pieces(Piece::Knight) & board.color_combined(color);
+    if (knight_mask.popcnt() >= 2){
+        score = score + Score{
+            mg : 2,
+            eg : 18
+        };
+
+    }
+    score
+}
+#[inline]
+fn eval_pair_rooks(color: Color, board: &Board)->Score{
+    let mut score = Score::default();
+    let rook_mask = board.pieces(Piece::Rook) & board.color_combined(color);
+    if (rook_mask.popcnt() >= 2 ){
+        score = score + Score{
+            mg : 18,
+            eg : 5
+        };
+
+    }
+    score
+}
+pub fn eval_pairs_bonus(board: &Board) ->Score{
+    let color = board.side_to_move();
+    let opp = !color;
+    let mut score = Score::default();
+    score = score + eval_pair_bishops(color, board);
+    score = score - eval_pair_bishops(opp, board);
+    score = score + eval_pair_knights(color, board);
+    score = score - eval_pair_knights(opp, board);
+    score = score + eval_pair_rooks(color, board);
+    score = score - eval_pair_rooks(opp, board);
+
+    score
+
+
 }

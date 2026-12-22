@@ -4,13 +4,23 @@ pub mod eval;
 pub mod tabels;
 pub mod negamax;
 
+use std::time::{Duration, Instant};
+
+pub fn measure<T>(f: impl FnOnce() -> T) -> (T, Duration)
+{
+    let start = Instant::now();
+    let result = f();
+    (result, start.elapsed())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use chess::{Board, ChessMove, Color, Piece, Square};
     use crate::eval::*;
+    use crate::measure;
     use crate::negamax::{negamax, CacheEntry, Frame};
 
     const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -19,9 +29,8 @@ mod tests {
     fn run(board: Board, depth: usize, cache: &mut HashMap<u64, CacheEntry>) -> (Option<ChessMove>, i32, Duration)
     {
         let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
-        let start = Instant::now();
-        let mv = negamax(&mut frame, depth, cache);
-        (mv, frame.best_score, start.elapsed())
+        let (mv, time) = measure(|| negamax(&mut frame, depth, cache));
+        (mv, frame.best_score, time)
     }
 
     fn search(fen: &str, depth: usize) -> (Option<ChessMove>, i32)
