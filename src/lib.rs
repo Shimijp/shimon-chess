@@ -100,6 +100,26 @@ mod tests {
     }
 
     #[test]
+    fn eval_mobility_both_sides() {
+        let s = eval_mobility(&Board::default());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_mobility(&Board::from_str("4k3/8/8/8/8/8/8/R3K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (17, 20));
+        let s = eval_mobility(&Board::from_str("4k3/8/8/8/8/8/8/R3K3 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-17, -20));
+    }
+
+    #[test]
+    fn eval_mobility_pawn_threats() {
+        let s = eval_mobility(&Board::from_str("4k3/8/8/2p1p3/8/3N4/8/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-1, 11));
+        let s = eval_mobility(&Board::from_str("4k3/8/3n4/8/2P1P3/8/8/4K3 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-1, 11));
+        let s = eval_mobility(&Board::from_str("4k3/8/8/8/p5N1/8/8/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (1, 12));
+    }
+
+    #[test]
     fn negamax_mate_in_one_white() {
         let (mv, score) = search("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::A1, Square::A8, None)));

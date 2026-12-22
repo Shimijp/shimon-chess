@@ -1,6 +1,6 @@
-use chess::{BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
+use chess::{get_bishop_moves, get_knight_moves, get_rook_moves, BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
 use crate::tabels::*;
-use std::ops::{Add, AddAssign, Sub};
+use std::ops::{Add,  Sub};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Score
@@ -200,7 +200,7 @@ fn eval_pair_bishops(color: Color, board: &Board) -> Score{
 fn eval_pair_knights(color: Color, board: &Board)->Score{
     let mut score = Score::default();
     let knight_mask = board.pieces(Piece::Knight) & board.color_combined(color);
-    if (knight_mask.popcnt() >= 2){
+    if knight_mask.popcnt() >= 2{
         score = score + Score{
             mg : 2,
             eg : 18
@@ -213,7 +213,7 @@ fn eval_pair_knights(color: Color, board: &Board)->Score{
 fn eval_pair_rooks(color: Color, board: &Board)->Score{
     let mut score = Score::default();
     let rook_mask = board.pieces(Piece::Rook) & board.color_combined(color);
-    if (rook_mask.popcnt() >= 2 ){
+    if rook_mask.popcnt() >= 2 {
         score = score + Score{
             mg : 18,
             eg : 5
@@ -235,5 +235,120 @@ pub fn eval_pairs_bonus(board: &Board) ->Score{
 
     score
 
+
+}
+
+fn eval_bishop_mobility(board: &Board, color: Color, square: Square) -> Score{
+    let  score  = Score::default();
+    let bmoves = get_bishop_moves(square, *board.combined());
+    let occ = board.color_combined(color) ;
+    let all = bmoves & !occ  &!get_threat_pawn(board, !color);
+    let mg_index =  BISHOP_MOBILITY[all.popcnt() as usize].0;
+    let eg_index = BISHOP_MOBILITY[all.popcnt() as usize].1;
+
+
+
+
+    score + Score{
+        mg : mg_index,
+        eg : eg_index
+    }
+}
+fn eval_knight_mobility(board: &Board, color: Color, square: Square) -> Score{
+    let  score  = Score::default();
+    let kmoves = get_knight_moves(square);
+    let occ = board.color_combined(color) ;
+    let all = kmoves & ! occ  &!get_threat_pawn(board, !color);
+    let mg_index =  KNIGHT_MOBILITY[all.popcnt() as usize].0;
+    let eg_index = KNIGHT_MOBILITY[all.popcnt() as usize].1;
+
+
+
+
+    score + Score{
+        mg : mg_index,
+        eg : eg_index
+    }
+}
+fn eval_rook_mobility(board: &Board, color: Color, square: Square) -> Score{
+    let  score  = Score::default();
+    let rmoves = get_rook_moves(square, *board.combined());
+    let occ = board.color_combined(color) ;
+    let all = rmoves & ! occ &!get_threat_pawn(board, !color);
+    let mg_index =  ROOK_MOBILITY[all.popcnt() as usize].0;
+    let eg_index = ROOK_MOBILITY[all.popcnt() as usize].1;
+
+
+
+
+    score + Score{
+        mg : mg_index,
+        eg : eg_index
+    }
+}
+fn eval_queen_mobility(board: &Board, color: Color, square: Square) -> Score{
+    let  score  = Score::default();
+    let qmoves = get_rook_moves(square, *board.combined()) | get_bishop_moves(square, *board.combined());
+    let occ = board.color_combined(color) ;
+    let all = qmoves & ! occ & !get_threat_pawn(board, !color);
+    let mg_index =  QUEEN_MOBILITY[all.popcnt() as usize].0;
+    let eg_index = QUEEN_MOBILITY[all.popcnt() as usize].1;
+
+
+
+
+    score + Score{
+        mg : mg_index,
+        eg : eg_index
+    }
+}
+fn get_threat_pawn(board : &Board, color: Color) -> BitBoard{
+    let  mask = board.color_combined(color) & board.pieces(Piece::Pawn);
+    let mut  naked_mask = mask.0;
+    let a_file = !0x0101010101010101;
+    let h_file = !0x8080808080808080;
+    match color {
+        Color::White => {
+            naked_mask = ((naked_mask  & a_file) << 7 ) | ((naked_mask & h_file)<< 9);
+        },
+        Color::Black => {
+            naked_mask = ((naked_mask & h_file )>> 7 ) | ((naked_mask  & a_file) >>  9);
+        }
+    }
+
+    BitBoard(naked_mask)
+}
+
+fn eval_mobility_side(board: &Board, color: Color) -> Score{
+    let mut score = Score::default();
+
+    let mine = board.color_combined(color);
+
+    let mut kmask = board.pieces(Piece::Knight) & mine;
+    let mut bmask = board.pieces(Piece::Bishop) & mine;
+    let mut rmask = board.pieces(Piece::Rook) & mine;
+    let mut qmask = board.pieces(Piece::Queen) & mine;
+    for  square in &mut kmask{
+        score =  score + eval_knight_mobility(board, color, square);
+
+    }
+    for  square in &mut bmask{
+        score =  score + eval_bishop_mobility(board, color, square);
+
+    }
+    for  square in &mut rmask{
+        score =  score + eval_rook_mobility(board, color, square);
+
+    }
+    for  square in &mut qmask{
+        score =  score + eval_queen_mobility(board, color, square);
+
+    }
+    score
+}
+
+pub fn eval_mobility(board: &Board)->Score{
+    let color = board.side_to_move();
+    eval_mobility_side(board, color) - eval_mobility_side(board, !color)
 
 }

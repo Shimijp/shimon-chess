@@ -1,7 +1,7 @@
 use std::cmp::max;
 use std::collections::HashMap;
 use chess::{ Board, ChessMove, MoveGen, Piece,  EMPTY};
-use crate::eval::{calc_sum_phase, eval_mv, eval_pairs_bonus, Score};
+use crate::eval::{calc_sum_phase, eval_mobility, eval_mv, eval_pairs_bonus, Score};
 
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
@@ -94,7 +94,10 @@ fn q_search(frame: &mut Frame, rdepth :usize)
     };
     let pair_bonus =  eval_pairs_bonus(&frame.board);
     let peval = pair_bonus.interpolate(phase);
+    let mobility_bonus = eval_mobility(&frame.board);
+    let meval = mobility_bonus.interpolate(phase);
     frame.best_score += peval;
+    frame.best_score += meval;
 
     frame.alpha = max(frame.alpha, frame.best_score);
 
