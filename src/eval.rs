@@ -238,11 +238,11 @@ pub fn eval_pairs_bonus(board: &Board) ->Score{
 
 }
 
-fn eval_bishop_mobility(board: &Board, color: Color, square: Square) -> Score{
+fn eval_bishop_mobility(board: &Board, color: Color, square: Square, pthreat : BitBoard) -> Score{
     let  score  = Score::default();
     let bmoves = get_bishop_moves(square, *board.combined());
     let occ = board.color_combined(color) ;
-    let all = bmoves & !occ  &!get_threat_pawn(board, !color);
+    let all = bmoves & !occ  &! pthreat;
     let mg_index =  BISHOP_MOBILITY[all.popcnt() as usize].0;
     let eg_index = BISHOP_MOBILITY[all.popcnt() as usize].1;
 
@@ -254,11 +254,11 @@ fn eval_bishop_mobility(board: &Board, color: Color, square: Square) -> Score{
         eg : eg_index
     }
 }
-fn eval_knight_mobility(board: &Board, color: Color, square: Square) -> Score{
+fn eval_knight_mobility(board: &Board, color: Color, square: Square, pthreat: BitBoard) -> Score{
     let  score  = Score::default();
     let kmoves = get_knight_moves(square);
     let occ = board.color_combined(color) ;
-    let all = kmoves & ! occ  &!get_threat_pawn(board, !color);
+    let all = kmoves & ! occ  &!pthreat;
     let mg_index =  KNIGHT_MOBILITY[all.popcnt() as usize].0;
     let eg_index = KNIGHT_MOBILITY[all.popcnt() as usize].1;
 
@@ -270,11 +270,11 @@ fn eval_knight_mobility(board: &Board, color: Color, square: Square) -> Score{
         eg : eg_index
     }
 }
-fn eval_rook_mobility(board: &Board, color: Color, square: Square) -> Score{
+fn eval_rook_mobility(board: &Board, color: Color, square: Square, pthreat: BitBoard) -> Score{
     let  score  = Score::default();
     let rmoves = get_rook_moves(square, *board.combined());
     let occ = board.color_combined(color) ;
-    let all = rmoves & ! occ &!get_threat_pawn(board, !color);
+    let all = rmoves & ! occ &!pthreat;
     let mg_index =  ROOK_MOBILITY[all.popcnt() as usize].0;
     let eg_index = ROOK_MOBILITY[all.popcnt() as usize].1;
 
@@ -286,11 +286,11 @@ fn eval_rook_mobility(board: &Board, color: Color, square: Square) -> Score{
         eg : eg_index
     }
 }
-fn eval_queen_mobility(board: &Board, color: Color, square: Square) -> Score{
+fn eval_queen_mobility(board: &Board, color: Color, square: Square, pthreat: BitBoard) -> Score{
     let  score  = Score::default();
     let qmoves = get_rook_moves(square, *board.combined()) | get_bishop_moves(square, *board.combined());
     let occ = board.color_combined(color) ;
-    let all = qmoves & ! occ & !get_threat_pawn(board, !color);
+    let all = qmoves & ! occ & !pthreat;
     let mg_index =  QUEEN_MOBILITY[all.popcnt() as usize].0;
     let eg_index = QUEEN_MOBILITY[all.popcnt() as usize].1;
 
@@ -319,7 +319,7 @@ fn get_threat_pawn(board : &Board, color: Color) -> BitBoard{
     BitBoard(naked_mask)
 }
 
-fn eval_mobility_side(board: &Board, color: Color) -> Score{
+fn eval_mobility_side(board: &Board, color: Color, pthreat: BitBoard) -> Score{
     let mut score = Score::default();
 
     let mine = board.color_combined(color);
@@ -329,26 +329,29 @@ fn eval_mobility_side(board: &Board, color: Color) -> Score{
     let mut rmask = board.pieces(Piece::Rook) & mine;
     let mut qmask = board.pieces(Piece::Queen) & mine;
     for  square in &mut kmask{
-        score =  score + eval_knight_mobility(board, color, square);
+        score =  score + eval_knight_mobility(board, color, square, pthreat);
 
     }
     for  square in &mut bmask{
-        score =  score + eval_bishop_mobility(board, color, square);
+        score =  score + eval_bishop_mobility(board, color, square, pthreat);
 
     }
     for  square in &mut rmask{
-        score =  score + eval_rook_mobility(board, color, square);
+        score =  score + eval_rook_mobility(board, color, square, pthreat);
 
     }
     for  square in &mut qmask{
-        score =  score + eval_queen_mobility(board, color, square);
+        score =  score + eval_queen_mobility(board, color, square, pthreat);
 
     }
     score
 }
 
 pub fn eval_mobility(board: &Board)->Score{
+
     let color = board.side_to_move();
-    eval_mobility_side(board, color) - eval_mobility_side(board, !color)
+    let mine_pawn = get_threat_pawn(board, color);
+    let their_pawn = get_threat_pawn(board, !color);
+    eval_mobility_side(board, color, their_pawn) - eval_mobility_side(board, !color, mine_pawn)
 
 }
