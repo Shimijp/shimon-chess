@@ -1,4 +1,4 @@
-use chess::{get_bishop_moves, get_knight_moves, get_rook_moves, BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
+use chess::{get_bishop_moves, get_file, get_knight_moves, get_rook_moves, BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
 use crate::tabels::*;
 use std::ops::{Add,  Sub};
 
@@ -356,3 +356,54 @@ pub fn eval_mobility(board: &Board)->Score{
     eval_mobility_side(board, color, their_pawn, blockers) - eval_mobility_side(board, !color, mine_pawn, blockers)
 
 }
+pub fn eval_pos(board: &Board)-> Score{
+    eval_mobility(board) + eval_pairs_bonus(board) + eval_double_pawns(board)
+}
+fn eval_double_pawn_side(board: &Board, color: Color) -> Score{
+
+    let mut score = Score::default();
+    let pawn_mask = board.color_combined(color) & board.pieces(Piece::Pawn);
+    for file in chess::ALL_FILES{
+        let rank_pawns = get_file(file) & pawn_mask;
+        let rcount =  rank_pawns.popcnt();
+        let count  =  if rcount > 0 {(rcount -1) as i32} else {0}; //to get the double ones
+        let punish = match file{
+            File::A | File::H =>{
+                Score{
+                    mg : DOUBLED_PAWN[0].0 * count,
+                    eg : DOUBLED_PAWN[0].1 * count
+                }
+
+            },
+            File::G | File::B =>{
+                Score{
+                    mg : DOUBLED_PAWN[1].0 * count,
+                    eg : DOUBLED_PAWN[1].1 * count
+                }
+            }
+            File::C | File::F =>{
+                Score{
+                    mg : DOUBLED_PAWN[2].0 * count,
+                    eg : DOUBLED_PAWN[2].1 * count
+                }
+            },
+            File::D | File::E =>{
+                Score{
+                    mg : DOUBLED_PAWN[3].0 * count,
+                    eg : DOUBLED_PAWN[3].1 * count
+                }
+            }
+        };
+        score = score + punish
+
+    }
+
+
+    score
+}
+pub fn eval_double_pawns(board: &Board) -> Score{
+    let color =  board.side_to_move();
+    let opp = ! color;
+    eval_double_pawn_side(board, color) - eval_double_pawn_side(board, opp)
+}
+

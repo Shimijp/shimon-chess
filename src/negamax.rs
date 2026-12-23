@@ -1,7 +1,7 @@
 use std::cmp::max;
 use std::collections::HashMap;
 use chess::{ Board, ChessMove, MoveGen, Piece,  EMPTY};
-use crate::eval::{calc_sum_phase, eval_mobility, eval_mv, eval_pairs_bonus, Score};
+use crate::eval::{calc_sum_phase,  eval_mv,  eval_pos, Score};
 
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
@@ -23,7 +23,7 @@ impl CacheEntry{
     }
 }
 
-pub const QS_MAX_DEPTH : usize = 4 ;
+pub const QS_MAX_DEPTH : usize = 4;
 pub struct Frame{
     pub board: Board,
     pub moves : MoveGen,
@@ -83,8 +83,6 @@ fn q_search(frame: &mut Frame, rdepth :usize)
 
     }
 
-    let targets = frame.board.color_combined(!frame.board.side_to_move());
-    frame.moves.set_iterator_mask(*targets);
     let phase = calc_sum_phase(frame.board);
     let evaluation = frame.score.interpolate(phase);
 
@@ -92,12 +90,9 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         chess::Color::White => evaluation,
         chess::Color::Black => -evaluation
     };
-    let pair_bonus =  eval_pairs_bonus(&frame.board);
-    let peval = pair_bonus.interpolate(phase);
-    let mobility_bonus = eval_mobility(&frame.board);
-    let meval = mobility_bonus.interpolate(phase);
-    frame.best_score += peval;
-    frame.best_score += meval;
+    let peval = eval_pos(&frame.board);
+    let pscore = peval.interpolate(phase);
+    frame.best_score += pscore;
 
     frame.alpha = max(frame.alpha, frame.best_score);
 
@@ -108,40 +103,51 @@ fn q_search(frame: &mut Frame, rdepth :usize)
     if rdepth == 0{
         return
     }
+    let targets = frame.board.color_combined(!frame.board.side_to_move());
 
-    for mv in &mut frame.moves{
+    for mask in
+    [*targets & *frame.board.pieces(Piece::Queen),
+    *targets & *frame.board.pieces(Piece::Rook),
+    *targets & *frame.board.pieces(Piece::Bishop),
+    *targets & *frame.board.pieces(Piece::Knight),
+    *targets & *frame.board.pieces(Piece::Pawn),
+   ]{
+        frame.moves.set_iterator_mask(mask);
+        for mv in &mut frame.moves{
 
-        let score = eval_mv(mv, &frame.board);
-        let new_board = frame.board.make_move_new(mv);
+            let score = eval_mv(mv, &frame.board);
+            let new_board = frame.board.make_move_new(mv);
 
-        let new_score = match frame.board.side_to_move() {
-            chess::Color::White => frame.score + score,
-            chess::Color::Black => frame.score - score
-        };
+            let new_score = match frame.board.side_to_move() {
+                chess::Color::White => frame.score + score,
+                chess::Color::Black => frame.score - score
+            };
 
-        let mut new_frame = Frame::new(
-            new_board,
-            new_score,
-            None,
-            Some(mv),
-            frame.depth + 1,
-            -1_000_000,
-            -frame.beta,
-            -frame.alpha
-        );
-        q_search(&mut new_frame, rdepth -1);
-        if -new_frame.best_score > frame.best_score
-        {
-            frame.best_score = -new_frame.best_score;
-            frame.best_move = Some(mv);
+            let mut new_frame = Frame::new(
+                new_board,
+                new_score,
+                None,
+                Some(mv),
+                frame.depth + 1,
+                -1_000_000,
+                -frame.beta,
+                -frame.alpha
+            );
+            q_search(&mut new_frame, rdepth -1);
+            if -new_frame.best_score > frame.best_score
+            {
+                frame.best_score = -new_frame.best_score;
+                frame.best_move = Some(mv);
+            }
+
+            frame.alpha = max(frame.alpha, frame.best_score);
+
+            if frame.alpha >= frame.beta
+            {
+                return
+            }
         }
 
-        frame.alpha = max(frame.alpha, frame.best_score);
-
-        if frame.alpha >= frame.beta
-        {
-            return
-        }
     }
 
 

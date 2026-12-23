@@ -120,6 +120,20 @@ mod tests {
     }
 
     #[test]
+    fn eval_double_pawns_both_sides() {
+        let s = eval_double_pawns(&Board::default());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_double_pawns(&Board::from_str("4k3/8/8/8/8/P7/P7/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-19, -34));
+        let s = eval_double_pawns(&Board::from_str("4k3/8/8/8/8/P7/P7/4K3 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (19, 34));
+        let s = eval_double_pawns(&Board::from_str("4k3/8/8/8/3P4/3P4/3P4/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-32, -18));
+        let s = eval_double_pawns(&Board::from_str("4k3/1p6/1p6/8/8/P7/P7/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-9, -7));
+    }
+
+    #[test]
     fn negamax_mate_in_one_white() {
         let (mv, score) = search("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::A1, Square::A8, None)));
