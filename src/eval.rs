@@ -406,10 +406,10 @@ pub fn eval_double_pawns(board: &Board) -> Score{
     let opp = ! color;
     eval_double_pawn_side(board, color) - eval_double_pawn_side(board, opp)
 }
-fn eval_king_safety_size(board : &Board, color: Color) ->Score{
+/*fn eval_king_safety_size(board : &Board, color: Color) ->Score{
     let mut score = Score::default();
 
 
     score
 }
-
+*/

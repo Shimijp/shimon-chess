@@ -1,8 +1,67 @@
 use std::cmp::max;
 use std::collections::HashMap;
-use chess::{BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
+use chess::{get_bishop_moves, get_king_moves, get_knight_moves, get_pawn_attacks, get_rook_moves, BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
+use chess::Piece::King;
 use crate::eval::{calc_sum_phase, eval_mv, eval_pos, Score};
+pub(crate) fn lva_mvv_masks_no_empty( board: &Board)->[BitBoard; 36]{
+    let mut res = [EMPTY; 36];
+    let color = board.side_to_move();
+    let opp = !color;
+    let mine = board.color_combined(color);
+    let theirs = board.color_combined(opp);
+    let blockers = *board.combined();
+    let maskes = [board.pieces(Piece::Pawn),board.pieces(Piece::Knight), board.pieces(Piece::Bishop), board.pieces(Piece::Rook), board.pieces(Piece::Queen), board.pieces(King)];
 
+    for (attacker, pmask) in maskes.iter().enumerate(){
+        for square in **pmask & mine{
+            let threats = match attacker{
+                0 => get_pawn_attacks(square, color, *theirs),
+                1 => get_knight_moves(square),
+                2 => get_bishop_moves(square, blockers),
+                3 => get_rook_moves(square, blockers),
+                4 => get_rook_moves(square, blockers) | get_bishop_moves(square, blockers),
+                _ => get_king_moves(square)
+            } & theirs;
+
+            for (victim, vmask) in maskes.iter().rev().enumerate(){
+                res[victim * 6 + attacker] |= threats & **vmask;
+            }
+        }
+    }
+
+
+
+    res
+}
+pub(crate) fn lva_mvv_masks_empty( board: &Board)->[BitBoard; 37]{
+    let mut res = [EMPTY; 37];
+    let color = board.side_to_move();
+    let opp = !color;
+    let mine = board.color_combined(color);
+    let theirs = board.color_combined(opp);
+    let blockers = *board.combined();
+    let maskes = [board.pieces(Piece::Pawn),board.pieces(Piece::Knight), board.pieces(Piece::Bishop), board.pieces(Piece::Rook), board.pieces(Piece::Queen), board.pieces(Piece::King)];
+
+    for (attacker, pmask) in maskes.iter().enumerate(){
+        for square in **pmask & mine{
+            let threats = match attacker{
+                0 => get_pawn_attacks(square, color, *theirs),
+                1 => get_knight_moves(square),
+                2 => get_bishop_moves(square, blockers),
+                3 => get_rook_moves(square, blockers),
+                4 => get_rook_moves(square, blockers) | get_bishop_moves(square, blockers),
+                _ => get_king_moves(square)
+            } & theirs;
+
+            for (victim, vmask) in maskes.iter().rev().enumerate(){
+                res[victim * 6 + attacker] |= threats & **vmask;
+            }
+        }
+    }
+    res[36] = !EMPTY;
+
+    res
+}
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
     pub depth :usize,
@@ -191,6 +250,7 @@ fn q_search(frame: &mut Frame, rdepth :usize)
     *targets & *frame.board.pieces(Piece::Pawn),
    ]{
         frame.moves.set_iterator_mask(mask);
+
         while let Some(mv) = frame.moves.next(){
             let new_board = frame.board.make_move_new(mv);
             let mut new_frame = Frame::create_child(&frame, mv, &new_board);
@@ -244,7 +304,9 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
         frame.moves.set_iterator_mask(mask);
 
+
         while let Some(mv) = frame.moves.next(){
+
 
 
 
@@ -262,6 +324,9 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
                     continue;
                 }
+
+
+
             }
 
 
@@ -292,14 +357,5 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
     frame.best_move
 }
-fn lva_mvv_masks(board: &Board)->[BitBoard; 36]{
-    let res = [EMPTY; 36];
-    let color = board.side_to_move();
-    let opp = !color;
-    let targets = board.color_combined(opp);
 
-
-
-    res
-}
 
