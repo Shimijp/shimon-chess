@@ -2,6 +2,7 @@ use std::cmp::max;
 use std::collections::HashMap;
 use chess::{BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
 use crate::eval::{calc_sum_phase, eval_mv, eval_pos, Score};
+pub const QS_MAX_DEPTH : usize = 5;
 
 type KillerMoves = [(BitBoard,BitBoard)];
 pub struct CacheEntry{
@@ -24,7 +25,6 @@ impl CacheEntry{
     }
 }
 
-pub const QS_MAX_DEPTH : usize = 4;
 pub struct Frame{
     pub board: Board,
     pub moves : MoveGen,
@@ -213,18 +213,18 @@ pub fn negamax(frame: &mut Frame,
                history : &mut Vec<u64>,
                killer_moves : &mut KillerMoves
 
-) -> Option<ChessMove>
+)
 {
     if frame.update_game_status(){
 
-        return None
+        return
 
     }
 
     if frame.depth == max_depth
     {
         q_search(frame, QS_MAX_DEPTH);
-        return None;
+        return ;
     }
     frame.best_score = -1_000_000;
     frame.best_move = None;
@@ -250,7 +250,7 @@ pub fn negamax(frame: &mut Frame,
                 frame.update_best_move(0, mv);
                 frame.update_alpha();
                 if frame.is_pruning(){
-                    return frame.best_move
+                    return
                 }
                 continue;
             }
@@ -265,7 +265,7 @@ pub fn negamax(frame: &mut Frame,
                     if frame.is_pruning()
                     {
                         if mask == !EMPTY {frame.update_killer(killer_moves)}
-                        return frame.best_move
+                        return
                     }
 
                     continue;
@@ -294,7 +294,7 @@ pub fn negamax(frame: &mut Frame,
             {
                 if mask == !EMPTY {frame.update_killer(killer_moves)}
 
-                return frame.best_move
+                return
             }
 
 
@@ -302,7 +302,7 @@ pub fn negamax(frame: &mut Frame,
     }
 
 
-    frame.best_move
+
 }
 
 

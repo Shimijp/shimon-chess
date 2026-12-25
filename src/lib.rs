@@ -35,16 +35,16 @@ mod tests {
     {
         let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
         let mut killer_moves = vec![(EMPTY, EMPTY); depth];
-        let (mv, time) = measure(|| negamax(&mut frame, depth, cache, history, &mut killer_moves));
-        (mv, frame.best_score, time)
+        let (_, time) = measure(|| negamax(&mut frame, depth, cache, history, &mut killer_moves));
+        (frame.best_move, frame.best_score, time)
     }
 
     fn run_killers(fen: &str, depth: usize, killer_moves: &mut [(BitBoard, BitBoard)]) -> (Option<ChessMove>, i32)
     {
         let board = Board::from_str(fen).unwrap();
         let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
-        let mv = negamax(&mut frame, depth, &mut HashMap::new(), &mut vec![board.get_hash()], killer_moves);
-        (mv, frame.best_score)
+        negamax(&mut frame, depth, &mut HashMap::new(), &mut vec![board.get_hash()], killer_moves);
+        (frame.best_move, frame.best_score)
     }
 
     fn search(fen: &str, depth: usize) -> (Option<ChessMove>, i32)

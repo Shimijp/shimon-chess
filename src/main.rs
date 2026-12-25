@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 use chess::EMPTY;
 use schess::eval::{get_piece_value, Score};
 use schess::negamax::{negamax, Frame};
@@ -88,14 +89,27 @@ fn game()
                     -1_000_000,
                     1_000_000
                 );
+                let start = Instant::now();
 
                 let mut killer_moves = vec![(EMPTY, EMPTY); depth];
-                match negamax(&mut frame, depth, &mut cache, &mut history, &mut killer_moves) {
-                    Some(mv) => println!("bestmove {mv}"),
+                negamax(&mut frame, depth, &mut cache, &mut history, &mut killer_moves);
+
+                let time = start.elapsed().as_millis();
+                let plies = 100_000 - frame.best_score.abs();
+                let uci_score = if plies < 1000 {
+                    let moves = (plies + 1) / 2;
+                    format!("mate {}", if frame.best_score > 0 { moves } else { -moves })
+                } else {
+                    format!("cp {}", frame.best_score)
+                };
+
+                match frame.best_move {
+                    Some(mv) => {
+                        println!("info depth {depth} score {uci_score} time {time} pv {mv}");
+                        println!("bestmove {mv}")
+                    },
                     None => println!("bestmove 0000")
                 }
-                println!("info depth {depth} score cp {} nodes ", frame.best_score);
-
             },
 
             "quit" => break,
