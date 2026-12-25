@@ -1,6 +1,8 @@
-use chess::{get_bishop_moves, get_file, get_knight_moves, get_rook_moves, BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
+use std::cmp::{ min};
+use chess::{get_bishop_moves, get_file, get_king_moves, get_knight_moves, get_rook_moves, BitBoard, Board, ChessMove, Color, File, Piece, Square, EMPTY};
 use crate::tabels::*;
 use std::ops::{Add,  Sub};
+use chess::Piece::Queen;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Score
@@ -357,7 +359,7 @@ pub fn eval_mobility(board: &Board)->Score{
 
 }
 pub fn eval_pos(board: &Board)-> Score{
-    eval_mobility(board) + eval_pairs_bonus(board) + eval_double_pawns(board)
+    eval_mobility(board) + eval_pairs_bonus(board) + eval_double_pawns(board)  + eval_king_pos(board)
 }
 fn eval_double_pawn_side(board: &Board, color: Color) -> Score{
 
@@ -405,4 +407,218 @@ pub fn eval_double_pawns(board: &Board) -> Score{
     let color =  board.side_to_move();
     let opp = ! color;
     eval_double_pawn_side(board, color) - eval_double_pawn_side(board, opp)
+}
+
+fn get_king_files(square: Square) -> [File;3]{
+
+    let mut mid = square.get_file();
+    mid = match mid {
+        File::A => File::B,
+        File::H => File::G,
+        _ =>   mid
+    };
+    [mid.left(), mid, mid.right()]
+}
+fn get_pawns_for_king(rank_idx: usize, color: Color, board : &Board) -> BitBoard{
+
+    let mine = board.color_combined(color) & board.pieces(Piece::Pawn);
+    get_pawn_for_king_side(rank_idx,&mine, color)
+
+}
+fn get_pawn_for_king_side(rank_idx : usize, mask: &BitBoard, color: Color)->BitBoard{
+    match color {
+        Color::White => {
+            BitBoard(u64::MAX << (rank_idx * 8)) & mask
+        },
+        Color::Black =>{
+            BitBoard(u64::MAX >> ((7 - rank_idx) * 8)) &mask
+        }
+    }
+}
+fn get_pawn_file_nearest_rank( file: File, color: Color, pawns: &BitBoard) -> BitBoard{
+    let  mask = pawns & get_file(file) ;
+    if mask == EMPTY {return mask}
+    match color {
+        Color::White =>{
+            BitBoard(1u64 << mask.0.trailing_zeros())
+        },
+        Color::Black =>{
+
+            BitBoard(1u64 << (63 - mask.0.leading_zeros()))
+        },
+
+    }
+}
+#[inline]
+fn file_group(file_idx: usize) -> usize{
+    min(file_idx, 7 - file_idx)
+}
+#[inline]
+fn rank_group(rank_idx: usize , color: Color) -> usize{
+    match color {
+        Color::White => rank_idx,
+        Color::Black => 7 - rank_idx
+    }
+}
+fn eval_king_shelter_side(board: &Board, color: Color) -> Score{
+    let mut score  = Score::default();
+    let square = board.king_square(color);
+    let rank_idx = square.get_rank().to_index();
+    let files = get_king_files(square);
+    let pawns = get_pawns_for_king(rank_idx, color, board);
+    for file in files {
+        let mut pawn_mask = get_pawn_file_nearest_rank( file, color, &pawns);
+        let pawn: Option<Square> = pawn_mask.next();
+        score  =  score + match pawn {
+            None =>Score {
+                mg : KING_SHELTER[8 * file_group(file.to_index())].0,
+                eg : KING_SHELTER[8 * file_group(file.to_index())].1
+            },
+            Some(pwn) =>{
+                let idx = 8 * file_group(pwn.get_file().to_index()) + rank_group(pwn.get_rank().to_index(), color);
+                Score{
+                    mg : KING_SHELTER[idx].0,
+                    eg : KING_SHELTER[idx].1
+                }
+
+            }
+        };
+    }
+
+
+
+    score
+}
+pub fn eval_king_shelter(board: &Board) ->Score{
+    let color = board.side_to_move();
+    let opp = ! color;
+    eval_king_shelter_side(board, color) - eval_king_shelter_side(board, opp)
+}
+#[inline]
+fn eval_pawn_storm_side(board: &Board, color: Color) -> Score{
+    let mut score  = Score::default();
+    let square = board.king_square(color);
+    let rank_idx = square.get_rank().to_index();
+    let files = get_king_files(square);
+    let pawns = get_pawns_for_king(rank_idx, color, board);
+    let theirs = board.color_combined(!color) & board.pieces(Piece::Pawn);
+    let enemy_pawns = get_pawn_for_king_side(rank_idx,&theirs,color);
+    for file in files {
+        let mut pawn_mask = get_pawn_file_nearest_rank( file, color, &pawns);
+        let mut enemy_mask = get_pawn_file_nearest_rank( file, color, &enemy_pawns);
+        let our_rank = match pawn_mask.next() {
+            None => 0,
+            Some(pwn) => rank_group(pwn.get_rank().to_index(), color)
+        };
+        let their_rank = match enemy_mask.next() {
+            None => 0,
+            Some(pwn) => rank_group(pwn.get_rank().to_index(), color)
+        };
+        score  =  score + if our_rank != 0 && their_rank == our_rank + 1 {
+            Score{
+                mg : KING_STORM_BLOCKED[their_rank].0,
+                eg : KING_STORM_BLOCKED[their_rank].1
+            }
+        } else {
+            let idx = 8 * file_group(file.to_index()) + their_rank;
+            Score{
+                mg : KING_STORM[idx].0,
+                eg : KING_STORM[idx].1
+            }
+        };
+    }
+
+    score
+}
+#[inline]
+pub fn eval_pawn_storm(board: &Board) ->Score{
+    let color = board.side_to_move();
+    let opp = ! color;
+    eval_pawn_storm_side(board, color) - eval_pawn_storm_side(board, opp)
+}
+pub fn eval_king_pos(board: &Board) ->Score{
+    eval_king_shelter(board) + eval_pawn_storm(board) + eval_king_safety(board)
+}
+
+
+//todo: Refactor and add the open file calc
+/*fn eval_king_open_files(king : Square,board: Board, color: Color) -> u32{
+
+    let units = 0;
+    let files = get_king_files(king);
+    for file in files{
+
+    }
+    units
+}*/
+fn eval_king_safety_side(board: &Board, color: Color) -> Score{
+
+
+    let mut attackers = 0;
+    let mut units = 0;
+
+
+    let mine = board.color_combined(color);
+    let enemy = board.color_combined(!color);
+    let blockers = mine | enemy;
+    let king = board.king_square(color);
+    let king_mask = BitBoard::from_square(king);
+    let king_moves = get_king_moves(king);
+    let next_king_moves = BitBoard(match color {
+        Color::White => {king_moves.0 << 8},
+        Color::Black => {king_moves.0 >> 8}
+    });
+    let king_zones = king_moves | king_mask | next_king_moves;
+
+    let knights = board.pieces(Piece::Knight) & enemy;
+    for knight in knights{
+        let kmoves = get_knight_moves(knight);
+        let threat = king_zones & kmoves;
+        let count = threat.popcnt();
+        if count > 0{ attackers += 1; }
+        units += KING_ATTACK_UNITS[1] * count;
+    }
+
+    let bishops = board.pieces(Piece::Bishop) & enemy;
+    for bishop in bishops {
+        let bmoves = get_bishop_moves(bishop, blockers);
+        let threat = king_zones & bmoves;
+        let count = threat.popcnt();
+        if count > 0 { attackers += 1; }
+        units += KING_ATTACK_UNITS[2] * count;
+    }
+
+    let rooks = board.pieces(Piece::Rook) & enemy;
+    for rook in rooks {
+        let rmoves = get_rook_moves(rook, blockers);
+        let threat = king_zones & rmoves;
+        let count = threat.popcnt();
+        if count > 0 { attackers += 1; }
+        units += KING_ATTACK_UNITS[3] * count;
+    }
+
+    let queens  =board.pieces(Queen) & enemy;
+    for queen in queens {
+        let qmoves = get_rook_moves(queen, blockers) | get_bishop_moves(queen, blockers);
+        let threat = king_zones & qmoves;
+        let count = threat.popcnt();
+        if count > 0 { attackers += 1; }
+        units += KING_ATTACK_UNITS[4] * count;
+    }
+
+    units = min(units, 63);
+
+    if attackers < 2 {
+        Score::default()
+    } else {
+        Score {
+            mg: KING_DANGER[units as usize].0,
+            eg: KING_DANGER[units as usize].1,
+        }
+    }
+}
+pub fn eval_king_safety(board : &Board) -> Score{
+    let color = board.side_to_move();
+    let opp = ! color;
+    eval_king_safety_side(board, color) - eval_king_safety_side(board, opp)
 }

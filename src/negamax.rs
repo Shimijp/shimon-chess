@@ -146,6 +146,7 @@ fn q_search(frame: &mut Frame, rdepth :usize)
 
             let new_board = frame.board.make_move_new(mv);
             let mut new_frame = Frame::create_child(&frame, mv, &new_board);
+
             q_search(&mut new_frame, rdepth -1);
             frame.update_best_move(new_frame.best_score, mv);
 
@@ -176,6 +177,7 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         while let Some(mv) = frame.moves.next(){
             let new_board = frame.board.make_move_new(mv);
             let mut new_frame = Frame::create_child(&frame, mv, &new_board);
+
             q_search(&mut new_frame, rdepth -1);
             frame.update_best_move(new_frame.best_score, mv);
 
@@ -225,15 +227,8 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
         !EMPTY
     ]
     {
-
         frame.moves.set_iterator_mask(mask);
-
-
         while let Some(mv) = frame.moves.next(){
-
-
-
-
             let new_board = frame.board.make_move_new(mv);
             let hash = new_board.get_hash();
             if let Some(entry) = cache.get(&hash){
@@ -248,9 +243,6 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
                     continue;
                 }
-
-
-
             }
 
 

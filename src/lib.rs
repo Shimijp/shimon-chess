@@ -134,6 +134,80 @@ mod tests {
     }
 
     #[test]
+    fn eval_king_shelter_both_sides() {
+        let s = eval_king_shelter(&Board::default());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/8/8/5PPP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (107, -43));
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/8/8/5PPP/6K1 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-107, 43));
+        let s = eval_king_shelter(&Board::from_str("6k1/5ppp/8/8/8/8/8/4K3 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (107, -43));
+    }
+
+    #[test]
+    fn eval_king_shelter_pawn_ranks() {
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/8/6P1/5P2/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (55, -6));
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/7P/6K1/6P1/8 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (29, 1));
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/8/8/PP6/K7 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (73, -34));
+        let s = eval_king_shelter(&Board::from_str("4k3/8/8/8/8/5N2/6PP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (73, -34));
+    }
+
+    #[test]
+    fn eval_pawn_storm_both_sides() {
+        let s = eval_pawn_storm(&Board::default());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_pawn_storm(&Board::from_str("4k3/8/8/8/6p1/7p/5PPP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-46, 13));
+        let s = eval_pawn_storm(&Board::from_str("4k3/8/8/8/6p1/7p/5PPP/6K1 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (46, -13));
+        let s = eval_pawn_storm(&Board::from_str("6k1/5ppp/7P/6P1/8/8/8/4K3 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-46, 13));
+    }
+
+    #[test]
+    fn eval_pawn_storm_pawn_ranks() {
+        let s = eval_pawn_storm(&Board::from_str("4k3/8/8/8/8/6K1/6p1/8 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-39, -14));
+        let s = eval_pawn_storm(&Board::from_str("4k3/8/8/8/5p2/8/6PP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-72, 23));
+        let s = eval_pawn_storm(&Board::from_str("4k3/8/8/8/8/p7/PP6/K7 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-26, -23));
+        let s = eval_pawn_storm(&Board::from_str("r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP1B1PPP/R2QKB1R w KQ - 0 8").unwrap());
+        assert_eq!((s.mg, s.eg), (51, -11));
+    }
+
+    #[test]
+    fn eval_king_safety_both_sides() {
+        let s = eval_king_safety(&Board::default());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_king_safety(&Board::from_str("6k1/8/8/8/6bn/8/5PPP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-14, -9));
+        let s = eval_king_safety(&Board::from_str("6k1/8/8/8/6bn/8/5PPP/6K1 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (14, 9));
+        let s = eval_king_safety(&Board::from_str("6k1/5ppp/8/6BN/8/8/8/6K1 b - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-14, -9));
+    }
+
+    #[test]
+    fn eval_king_safety_attack_units() {
+        let s = eval_king_safety(&Board::from_str("6k1/8/8/8/7n/8/5PPP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (0, 0));
+        let s = eval_king_safety(&Board::from_str("6k1/8/8/2q5/7n/8/5PPP/6K1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-14, -13));
+        let s = eval_king_safety(&Board::from_str("4k3/8/8/8/q7/2q5/3PPP2/4K3 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-96, -24));
+        let s = eval_king_safety(&Board::from_str("4k3/8/5q2/2q5/4K3/8/3PPP2/8 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-264, -173));
+        let s = eval_king_safety(&Board::from_str("r1b2rk1/ppp2ppp/2n5/3q4/3P4/2PB1N2/PP3PPP/R2Q1RK1 w - - 0 1").unwrap());
+        assert_eq!((s.mg, s.eg), (-14, -9));
+    }
+
+    #[test]
     fn negamax_mate_in_one_white() {
         let (mv, score) = search("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::A1, Square::A8, None)));
