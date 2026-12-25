@@ -1,67 +1,8 @@
 use std::cmp::max;
 use std::collections::HashMap;
-use chess::{get_bishop_moves, get_king_moves, get_knight_moves, get_pawn_attacks, get_rook_moves, BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
-use chess::Piece::King;
+use chess::{ Board, ChessMove, MoveGen, Piece, EMPTY};
 use crate::eval::{calc_sum_phase, eval_mv, eval_pos, Score};
-pub(crate) fn lva_mvv_masks_no_empty( board: &Board)->[BitBoard; 36]{
-    let mut res = [EMPTY; 36];
-    let color = board.side_to_move();
-    let opp = !color;
-    let mine = board.color_combined(color);
-    let theirs = board.color_combined(opp);
-    let blockers = *board.combined();
-    let maskes = [board.pieces(Piece::Pawn),board.pieces(Piece::Knight), board.pieces(Piece::Bishop), board.pieces(Piece::Rook), board.pieces(Piece::Queen), board.pieces(King)];
 
-    for (attacker, pmask) in maskes.iter().enumerate(){
-        for square in **pmask & mine{
-            let threats = match attacker{
-                0 => get_pawn_attacks(square, color, *theirs),
-                1 => get_knight_moves(square),
-                2 => get_bishop_moves(square, blockers),
-                3 => get_rook_moves(square, blockers),
-                4 => get_rook_moves(square, blockers) | get_bishop_moves(square, blockers),
-                _ => get_king_moves(square)
-            } & theirs;
-
-            for (victim, vmask) in maskes.iter().rev().enumerate(){
-                res[victim * 6 + attacker] |= threats & **vmask;
-            }
-        }
-    }
-
-
-
-    res
-}
-pub(crate) fn lva_mvv_masks_empty( board: &Board)->[BitBoard; 37]{
-    let mut res = [EMPTY; 37];
-    let color = board.side_to_move();
-    let opp = !color;
-    let mine = board.color_combined(color);
-    let theirs = board.color_combined(opp);
-    let blockers = *board.combined();
-    let maskes = [board.pieces(Piece::Pawn),board.pieces(Piece::Knight), board.pieces(Piece::Bishop), board.pieces(Piece::Rook), board.pieces(Piece::Queen), board.pieces(Piece::King)];
-
-    for (attacker, pmask) in maskes.iter().enumerate(){
-        for square in **pmask & mine{
-            let threats = match attacker{
-                0 => get_pawn_attacks(square, color, *theirs),
-                1 => get_knight_moves(square),
-                2 => get_bishop_moves(square, blockers),
-                3 => get_rook_moves(square, blockers),
-                4 => get_rook_moves(square, blockers) | get_bishop_moves(square, blockers),
-                _ => get_king_moves(square)
-            } & theirs;
-
-            for (victim, vmask) in maskes.iter().rev().enumerate(){
-                res[victim * 6 + attacker] |= threats & **vmask;
-            }
-        }
-    }
-    res[36] = !EMPTY;
-
-    res
-}
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
     pub depth :usize,
@@ -95,51 +36,8 @@ pub struct Frame{
     pub beta : i32,
 
 }
-/*pub fn search(board: Board, max_depth: usize) -> Option<ChessMove>{
 
-    let mut best_move :Option<ChessMove> = None;
-    let mut hash : HashMap<u64,CacheEntry> =  HashMap::new();
-    let mut score = Score::default();
-    for sq in ALL_SQUARES
-    {
-        if let Some(pce) = board.piece_on(sq)
-        {
-            let color = board.color_on(sq).unwrap();
-            let value = get_piece_value(pce, sq, color);
-
-            score = match color {
-                Color::White => score + value,
-                Color::Black => score - value
-            };
-        }
-    }
-
-
-    let mut moves_vec : Vec<ChessMove> = MoveGen::new_legal(&board).collect();
-    let mut frame = Frame::new(board,score, Some(*moves_vec.get(0).unwrap()), None,1, -1_000_000,-1_000_000, 1_000_000 );
-    best_move = negamax(&mut frame,max_depth,&mut hash);
-    moves_vec.remove(0);
-    for mv in moves_vec{
-        if let Some(best) = best_move{
-            let new_frame = Frame::new(
-                board,
-                frame.score,
-                best_move,
-                None,
-                1,
-                frame.best_score,
-                frame.alpha,
-                frame.beta
-            );
-
-        }
-    }
-
-
-
-    best_move
-}
-*/impl Frame {
+impl Frame {
     pub fn new(board: Board,
                score: Score,
                best_move: Option<ChessMove>,
@@ -234,12 +132,36 @@ pub struct Frame{
 fn q_search(frame: &mut Frame, rdepth :usize)
 {
 
+
     if frame.update_game_status(){ return }
+    if rdepth == 0{
+        frame.update_best_score();
+        return
+    }
+    if *frame.board.checkers() != EMPTY{
+        frame.best_score = -1_000_000;
+        frame.best_move = None;
+        frame.moves.set_iterator_mask(!EMPTY);
+        while let Some(mv) = frame.moves.next(){
+
+            let new_board = frame.board.make_move_new(mv);
+            let mut new_frame = Frame::create_child(&frame, mv, &new_board);
+            q_search(&mut new_frame, rdepth -1);
+            frame.update_best_move(new_frame.best_score, mv);
+
+            frame.update_alpha();
+
+            if frame.is_pruning()
+            {
+                return
+            }
+        }
+        return
+    }
     frame.update_best_score();
     frame.update_alpha();
     if frame.is_pruning() { return }
-    if rdepth == 0{ return
-    }
+
     let targets = frame.board.color_combined(!frame.board.side_to_move());
 
     for mask in
@@ -266,6 +188,8 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         }
 
     }
+
+
 
 
 
