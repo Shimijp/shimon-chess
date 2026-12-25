@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use chess::EMPTY;
 use schess::eval::{get_piece_value, Score};
 use schess::negamax::{negamax, Frame};
 fn game()
@@ -9,6 +10,7 @@ fn game()
 
     let mut board = Board::default();
     let mut cache = HashMap::new();
+    let mut history  = vec![board.get_hash()];
     for line in io::stdin().lock().lines()
     {
         let line = line.unwrap();
@@ -40,6 +42,8 @@ fn game()
                     _ => continue
                 };
 
+                history.clear();
+                history.push(board.get_hash());
                 for text in args.skip(1) // skip "moves"
                 {
                     let Ok(mv) = text.parse::<ChessMove>() else { break };
@@ -47,6 +51,8 @@ fn game()
                     if !board.legal(mv) { break; }
 
                     board = board.make_move_new(mv);
+                    history.push(board.get_hash());
+
                 }
             },
 
@@ -83,11 +89,13 @@ fn game()
                     1_000_000
                 );
 
-                println!("info depth {depth} score cp {}", frame.best_score);
-                match negamax(&mut frame, depth, &mut cache) {
+                let mut killer_moves = vec![(EMPTY, EMPTY); depth];
+                match negamax(&mut frame, depth, &mut cache, &mut history, &mut killer_moves) {
                     Some(mv) => println!("bestmove {mv}"),
                     None => println!("bestmove 0000")
                 }
+                println!("info depth {depth} score cp {} nodes ", frame.best_score);
+
             },
 
             "quit" => break,

@@ -18,7 +18,7 @@ mod tests {
     use std::collections::HashMap;
     use std::str::FromStr;
     use std::time::Duration;
-    use chess::{Board, ChessMove, Color, Piece, Square};
+    use chess::{BitBoard, Board, ChessMove, Color, Piece, Square, EMPTY};
     use crate::eval::*;
     use crate::measure;
     use crate::negamax::{negamax, CacheEntry, Frame};
@@ -28,9 +28,23 @@ mod tests {
 
     fn run(board: Board, depth: usize, cache: &mut HashMap<u64, CacheEntry>) -> (Option<ChessMove>, i32, Duration)
     {
+        run_history(board, depth, cache, &mut vec![board.get_hash()])
+    }
+
+    fn run_history(board: Board, depth: usize, cache: &mut HashMap<u64, CacheEntry>, history: &mut Vec<u64>) -> (Option<ChessMove>, i32, Duration)
+    {
         let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
-        let (mv, time) = measure(|| negamax(&mut frame, depth, cache));
+        let mut killer_moves = vec![(EMPTY, EMPTY); depth];
+        let (mv, time) = measure(|| negamax(&mut frame, depth, cache, history, &mut killer_moves));
         (mv, frame.best_score, time)
+    }
+
+    fn run_killers(fen: &str, depth: usize, killer_moves: &mut [(BitBoard, BitBoard)]) -> (Option<ChessMove>, i32)
+    {
+        let board = Board::from_str(fen).unwrap();
+        let mut frame = Frame::new(board, Score::default(), None, None, 0, -1_000_000, -1_000_000, 1_000_000);
+        let mv = negamax(&mut frame, depth, &mut HashMap::new(), &mut vec![board.get_hash()], killer_moves);
+        (mv, frame.best_score)
     }
 
     fn search(fen: &str, depth: usize) -> (Option<ChessMove>, i32)
@@ -225,6 +239,85 @@ mod tests {
     fn negamax_takes_hanging_queen() {
         let (mv, _) = search("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1", 2);
         assert_eq!(mv, Some(ChessMove::new(Square::E4, Square::D5, None)));
+    }
+
+    #[test]
+    fn repetition_is_a_draw() {
+        // the only move is Kg8 and then Ra8 is mate, unless Kg8 repeats a position
+        let board = Board::from_str("7k/R7/6K1/8/8/8/8/8 b - - 0 1").unwrap();
+        let repeated = board.make_move_new(ChessMove::new(Square::H8, Square::G8, None)).get_hash();
+
+        let (_, score, _) = run(board, 2, &mut HashMap::new());
+        assert_eq!(score, -100_000 + 2);
+
+        let mut history = vec![repeated, board.get_hash()];
+        let (_, score, _) = run_history(board, 2, &mut HashMap::new(), &mut history);
+        assert_eq!(score, 0);
+        assert_eq!(history, vec![repeated, board.get_hash()]);
+    }
+
+    #[test]
+    fn repetition_is_avoided_when_winning() {
+        // two rooks, both Ra7 and Rb7 mate in 2
+        let board = Board::from_str("7k/8/8/8/8/8/R7/1R4K1 w - - 0 1").unwrap();
+        let (first, score, _) = run(board, 3, &mut HashMap::new());
+        assert_eq!(score, 100_000 - 3);
+
+        let repeated = board.make_move_new(first.unwrap()).get_hash();
+        let (second, score, _) = run_history(board, 3, &mut HashMap::new(), &mut vec![repeated, board.get_hash()]);
+        assert_ne!(second, first);
+        assert_eq!(score, 100_000 - 3);
+    }
+
+    #[test]
+    fn repetition_is_a_draw_when_cached() {
+        let board = Board::from_str("7k/R7/6K1/8/8/8/8/8 b - - 0 1").unwrap();
+        let repeated = board.make_move_new(ChessMove::new(Square::H8, Square::G8, None)).get_hash();
+        let mut cache = HashMap::new();
+        run(board, 2, &mut cache);
+        assert!(cache.contains_key(&repeated));
+
+        let (_, score, _) = run_history(board, 2, &mut cache, &mut vec![repeated, board.get_hash()]);
+        assert_eq!(score, 0);
+    }
+
+    #[test]
+    fn killer_moves_are_saved() {
+        let mut killer_moves = vec![(EMPTY, EMPTY); 4];
+        run_killers(START, 4, &mut killer_moves);
+        // the root has a full window so it never cuts
+        assert_eq!(killer_moves[0], (EMPTY, EMPTY));
+        for (first, second) in &killer_moves[1..] {
+            assert_eq!(first.popcnt(), 1);
+            assert!(second.popcnt() <= 1);
+            assert_ne!(first, second);
+        }
+        // a second killer moves the first one to the second slot
+        assert_ne!(killer_moves[3].1, EMPTY);
+    }
+
+    #[test]
+    fn killer_moves_are_searched_first() {
+        // both Ra7 and Rb7 mate in 2, so the one searched first is picked
+        let fen = "7k/8/8/8/8/8/R7/1R4K1 w - - 0 1";
+        let (a7, b7) = (BitBoard::from_square(Square::A7), BitBoard::from_square(Square::B7));
+        for (killer, dest) in [((a7, EMPTY), Square::A7), ((b7, EMPTY), Square::B7), ((EMPTY, a7), Square::A7), ((EMPTY, b7), Square::B7), ((b7, a7), Square::B7)] {
+            let mut killer_moves = vec![(EMPTY, EMPTY); 3];
+            killer_moves[0] = killer;
+            let (mv, score) = run_killers(fen, 3, &mut killer_moves);
+            assert_eq!(mv.unwrap().get_dest(), dest);
+            assert_eq!(score, 100_000 - 3);
+        }
+    }
+
+    #[test]
+    fn killer_moves_keep_the_score() {
+        for fen in [START, KIWIPETE] {
+            let mut killer_moves = vec![(EMPTY, EMPTY); 4];
+            let (_, cold) = run_killers(fen, 4, &mut killer_moves);
+            let (_, warm) = run_killers(fen, 4, &mut killer_moves);
+            assert_eq!(cold, warm);
+        }
     }
 
     #[test]

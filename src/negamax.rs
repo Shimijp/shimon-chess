@@ -1,8 +1,9 @@
 use std::cmp::max;
 use std::collections::HashMap;
-use chess::{ Board, ChessMove, MoveGen, Piece, EMPTY};
+use chess::{BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
 use crate::eval::{calc_sum_phase, eval_mv, eval_pos, Score};
 
+type KillerMoves = [(BitBoard,BitBoard)];
 pub struct CacheEntry{
     pub best_move : Option<ChessMove>,
     pub depth :usize,
@@ -144,6 +145,15 @@ impl Frame {
             }
         }
     }
+    fn update_killer(&self, killer_moves: &mut KillerMoves){
+        let mmv = self.best_move;
+        if ! mmv.is_some() {return}
+        let mv  = mmv.unwrap();
+        let mv_msk = BitBoard::from_square(mv.get_dest());
+        if mv_msk == killer_moves[self.depth].0 {return}
+        killer_moves[self.depth].1 = killer_moves[self.depth].0;
+        killer_moves[self.depth].0 = BitBoard::from_square(mv.get_dest());
+    }
 }
 
 
@@ -197,7 +207,13 @@ fn q_search(frame: &mut Frame, rdepth :usize)
 
 
 
-pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, CacheEntry>) -> Option<ChessMove>
+pub fn negamax(frame: &mut Frame,
+               max_depth: usize,
+               cache : &mut HashMap<u64, CacheEntry>,
+               history : &mut Vec<u64>,
+               killer_moves : &mut KillerMoves
+
+) -> Option<ChessMove>
 {
     if frame.update_game_status(){
 
@@ -213,19 +229,34 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
     frame.best_score = -1_000_000;
     frame.best_move = None;
     let targets = frame.board.color_combined(!frame.board.side_to_move());
+    let killer = killer_moves[frame.depth];
     for mask in [
         *targets & *frame.board.pieces(Piece::Queen),
         *targets & *frame.board.pieces(Piece::Rook),
         *targets & *frame.board.pieces(Piece::Bishop),
         *targets & *frame.board.pieces(Piece::Knight),
         *targets & *frame.board.pieces(Piece::Pawn),
+        killer.0,
+        killer.1,
         !EMPTY
     ]
     {
         frame.moves.set_iterator_mask(mask);
         while let Some(mv) = frame.moves.next(){
-            let new_board = frame.board.make_move_new(mv);
+            let  new_board = frame.board.make_move_new(mv);
             let hash = new_board.get_hash();
+
+            if history.contains(&hash){
+                frame.update_best_move(0, mv);
+                frame.update_alpha();
+                if frame.is_pruning(){
+                    return frame.best_move
+                }
+                continue;
+            }
+
+
+
             if let Some(entry) = cache.get(&hash){
                 let remaining_depth = max_depth - frame.depth;
                 if entry.depth >= remaining_depth{
@@ -233,6 +264,7 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
                     frame.update_alpha();
                     if frame.is_pruning()
                     {
+                        if mask == !EMPTY {frame.update_killer(killer_moves)}
                         return frame.best_move
                     }
 
@@ -241,12 +273,13 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
             }
 
 
-
             let mut new_frame = Frame::create_child(&frame, mv,  &new_board);
 
 
-            negamax(&mut new_frame, max_depth, cache);
+            history.push(hash);
 
+            negamax(&mut new_frame, max_depth, cache, history, killer_moves);
+            history.pop();
             if -frame.beta < new_frame.best_score && new_frame.best_score < -frame.alpha{
                 let cache_entry = CacheEntry::new(new_frame.best_move, max_depth-frame.depth, new_frame.best_score);
                 cache.insert(new_board.get_hash(), cache_entry);
@@ -259,12 +292,15 @@ pub fn negamax(frame: &mut Frame, max_depth: usize, cache : &mut HashMap<u64, Ca
 
             if frame.is_pruning()
             {
+                if mask == !EMPTY {frame.update_killer(killer_moves)}
+
                 return frame.best_move
             }
 
 
         }
     }
+
 
     frame.best_move
 }
