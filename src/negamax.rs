@@ -118,6 +118,7 @@ impl Frame {
     fn is_pruning(&self) -> bool{
         self.alpha >= self.beta
     }
+    #[inline]
     fn update_best_move(&mut self, best_score: i32, mv: ChessMove){
         if -best_score > self.best_score
         {
@@ -125,6 +126,23 @@ impl Frame {
             self.best_move = Some(mv);
         }
 
+    }
+    #[inline]
+    fn q_search_best_move(&mut self,rdepth : usize){
+        while let Some(mv) = self.moves.next(){
+            let new_board =self.board.make_move_new(mv);
+            let mut new_frame = Frame::create_child(&self, mv, &new_board);
+
+            q_search(&mut new_frame, rdepth -1);
+            self.update_best_move(new_frame.best_score, mv);
+
+            self.update_alpha();
+
+            if self.is_pruning()
+            {
+                return
+            }
+        }
     }
 }
 
@@ -142,21 +160,7 @@ fn q_search(frame: &mut Frame, rdepth :usize)
         frame.best_score = -1_000_000;
         frame.best_move = None;
         frame.moves.set_iterator_mask(!EMPTY);
-        while let Some(mv) = frame.moves.next(){
-
-            let new_board = frame.board.make_move_new(mv);
-            let mut new_frame = Frame::create_child(&frame, mv, &new_board);
-
-            q_search(&mut new_frame, rdepth -1);
-            frame.update_best_move(new_frame.best_score, mv);
-
-            frame.update_alpha();
-
-            if frame.is_pruning()
-            {
-                return
-            }
-        }
+        frame.q_search_best_move(rdepth);
         return
     }
     frame.update_best_score();
@@ -174,19 +178,10 @@ fn q_search(frame: &mut Frame, rdepth :usize)
    ]{
         frame.moves.set_iterator_mask(mask);
 
-        while let Some(mv) = frame.moves.next(){
-            let new_board = frame.board.make_move_new(mv);
-            let mut new_frame = Frame::create_child(&frame, mv, &new_board);
-
-            q_search(&mut new_frame, rdepth -1);
-            frame.update_best_move(new_frame.best_score, mv);
-
-            frame.update_alpha();
-
-            if frame.is_pruning()
-            {
-                return
-            }
+        frame.q_search_best_move(rdepth);
+        if frame.is_pruning()
+        {
+            return
         }
 
     }
