@@ -2,7 +2,7 @@ use std::cmp::max;
 use std::collections::HashMap;
 use chess::{BitBoard, Board, ChessMove, MoveGen, Piece, EMPTY};
 use crate::eval::{calc_sum_phase, eval_mv, eval_pos, Score};
-pub const QS_MAX_DEPTH : usize = 5;
+pub const QS_MAX_DEPTH : usize = 7;
 
 type KillerMoves = [(BitBoard,BitBoard)];
 pub struct CacheEntry{
@@ -66,6 +66,7 @@ impl Frame {
     #[inline]
     fn update_best_score(&mut self) {
         let phase = calc_sum_phase(self.board);
+
         let evaluation = self.score.interpolate(phase);
 
         self.best_score = match self.board.side_to_move() {
@@ -145,6 +146,7 @@ impl Frame {
             }
         }
     }
+    #[inline]
     fn update_killer(&self, killer_moves: &mut KillerMoves){
         let mmv = self.best_move;
         if ! mmv.is_some() {return}
@@ -152,7 +154,7 @@ impl Frame {
         let mv_msk = BitBoard::from_square(mv.get_dest());
         if mv_msk == killer_moves[self.depth].0 {return}
         killer_moves[self.depth].1 = killer_moves[self.depth].0;
-        killer_moves[self.depth].0 = BitBoard::from_square(mv.get_dest());
+        killer_moves[self.depth].0 = mv_msk;
     }
 }
 
@@ -211,7 +213,8 @@ pub fn negamax(frame: &mut Frame,
                max_depth: usize,
                cache : &mut HashMap<u64, CacheEntry>,
                history : &mut Vec<u64>,
-               killer_moves : &mut KillerMoves
+               killer_moves : &mut KillerMoves,
+
 
 )
 {

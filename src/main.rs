@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 use chess::EMPTY;
-use schess::eval::{get_piece_value, Score};
+use schess::eval::{calc_sum_phase, get_piece_value, Score};
 use schess::negamax::{negamax, Frame};
 fn game()
 {
@@ -58,7 +58,7 @@ fn game()
             },
 
             "go" => {
-                let depth = args.skip_while(|&s| s != "depth")
+                let  depth = args.skip_while(|&s| s != "depth")
                     .nth(1)
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(7);
@@ -90,9 +90,13 @@ fn game()
                     1_000_000
                 );
                 let start = Instant::now();
+                let eg_depth  = match calc_sum_phase(frame.board) {
+                    0..=15 => depth +1,
+                    _ => depth
+                };
+                let mut killer_moves = vec![(EMPTY, EMPTY); eg_depth];
 
-                let mut killer_moves = vec![(EMPTY, EMPTY); depth];
-                negamax(&mut frame, depth, &mut cache, &mut history, &mut killer_moves);
+                negamax(&mut frame, eg_depth, &mut cache, &mut history, &mut killer_moves);
 
                 let time = start.elapsed().as_millis();
                 let plies = 100_000 - frame.best_score.abs();
@@ -105,7 +109,7 @@ fn game()
 
                 match frame.best_move {
                     Some(mv) => {
-                        println!("info depth {depth} score {uci_score} time {time} pv {mv}");
+                        println!("info depth {eg_depth} score {uci_score} time {time} pv {mv}");
                         println!("bestmove {mv}")
                     },
                     None => println!("bestmove 0000")
