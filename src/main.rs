@@ -91,7 +91,10 @@ fn game()
                 );
                 let start = Instant::now();
                 let eg_depth  = match calc_sum_phase(frame.board) {
-                    0..=15 => depth +1,
+                    //Were in the end game now....
+                    10..=15 => depth +1,
+                    5..10 => depth +2,
+                    0..5 => depth + 4,
                     _ => depth
                 };
                 let mut killer_moves = vec![(EMPTY, EMPTY); eg_depth];
